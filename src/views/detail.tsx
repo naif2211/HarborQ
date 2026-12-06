@@ -1882,14 +1882,28 @@ function DetailContent({
       : capstanMeta
         ? capstanMeta.kind === "series"
         : meta.type === "series";
+  const seriesWatchedVer = useSyncExternalStore(
+    subscribeManualWatched,
+    manualWatchedVersion,
+    manualWatchedVersion,
+  );
   const heatmapImdbId =
     detail?.imdbId ??
     animeEpisodes.find((episode) => episode.imdbId)?.imdbId ??
     (meta.id.startsWith("tt") ? meta.id : null);
   const episodeHeatmapRatings = useHarborEpisodeRatings(heatmapImdbId);
+  const heatmapWatchedEpisodes = useMemo(() => {
+    const manual = manualEpisodeKeys(meta.id, [
+      detail?.imdbId,
+      detail?.id != null ? String(detail.id) : null,
+    ]);
+    const watched = new Set(manual.watched);
+    for (const key of manual.unwatched) watched.delete(key);
+    return watched;
+  }, [detail?.id, detail?.imdbId, meta.id, seriesWatchedVer]);
   const heatmapWatchedComplete =
     episodeHeatmapRatings.size > 0 &&
-    [...episodeHeatmapRatings.keys()].every((coordinate) => stremioWatched.has(coordinate));
+    [...episodeHeatmapRatings.keys()].every((coordinate) => heatmapWatchedEpisodes.has(coordinate));
   // A plugin's own episodes are the ones that actually stream, so a resolved record may describe
   // the title but must not take the list away from the player. It only supplies the list when the
   // provider offered none.
@@ -2086,11 +2100,6 @@ function DetailContent({
     }
   };
 
-  const seriesWatchedVer = useSyncExternalStore(
-    subscribeManualWatched,
-    manualWatchedVersion,
-    manualWatchedVersion,
-  );
   const localCwVer = useSyncExternalStore(subscribeLocalCw, localCwVersion, localCwVersion);
   const prevSeriesWatchedVerRef = useRef(seriesWatchedVer);
   const stremioVideosRef = useRef<{ imdb: string; videos: NonNullable<Meta["videos"]> } | null>(
@@ -3744,9 +3753,15 @@ function DetailContent({
                   showTitle={title || meta.name}
                   episodeInfo={heatmapEpisodeInfo}
                   watchedComplete={heatmapWatchedComplete}
+                  watchedEpisodes={heatmapWatchedEpisodes}
                   tmdbKey={isAnime ? undefined : settings.tmdbKey}
                   tvId={isAnime ? undefined : episodeListTvId}
-                  defaultRuntime={runtime}
+                  runtimeScope={meta.id}
+                  useTmdbRuntime={
+                    !isAnime &&
+                    episodeSource?.kind !== "tvdb" &&
+                    (settings.episodeOrderProvider === "tmdb" || !settings.tvdbKey)
+                  }
                   onScrollToEpisode={(season, episode) => {
                     window.dispatchEvent(
                       new CustomEvent("harbor:heatmap-scroll-episode", { detail: { season, episode } }),
