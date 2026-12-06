@@ -209,17 +209,6 @@ export function SeriesEpisodes({
   const cache = useRef<Map<string, Episode[]>>(new Map());
 
   useEffect(() => {
-    const onHeatmapScroll = (event: Event) => {
-      const detail = (event as CustomEvent<{ season?: number; episode?: number }>).detail;
-      if (!Number.isInteger(detail?.season) || !Number.isInteger(detail?.episode)) return;
-      pendingHeatmapScroll.current = { season: detail.season!, episode: detail.episode! };
-      setActive(detail.season!);
-    };
-    window.addEventListener("harbor:heatmap-scroll-episode", onHeatmapScroll);
-    return () => window.removeEventListener("harbor:heatmap-scroll-episode", onHeatmapScroll);
-  }, []);
-
-  useEffect(() => {
     const pending = pendingHeatmapScroll.current;
     if (!pending || loading || active !== pending.season) return;
     const target = document.querySelector<HTMLElement>(
@@ -699,6 +688,25 @@ export function SeriesEpisodes({
     markPicked();
     picker.onSelect(key);
   };
+  useEffect(() => {
+    const onHeatmapScroll = (event: Event) => {
+      const detail = (event as CustomEvent<{ season?: number; episode?: number }>).detail;
+      if (!Number.isInteger(detail?.season) || !Number.isInteger(detail?.episode)) return;
+      pendingHeatmapScroll.current = { season: detail.season!, episode: detail.episode! };
+      const season = detail.season!;
+      const target = picker.items.find((item) => item.seasonNumber === season || item.key === String(season));
+      if (target) {
+        selectSeason(target.key);
+      } else {
+        // This is still an explicit heatmap navigation. Pin it like a picker
+        // choice so the automatic resume/default-season effect cannot undo it.
+        markPicked();
+        setActive(season);
+      }
+    };
+    window.addEventListener("harbor:heatmap-scroll-episode", onHeatmapScroll);
+    return () => window.removeEventListener("harbor:heatmap-scroll-episode", onHeatmapScroll);
+  }, [picker.items]);
   const markSeason = useMarkSeason({ meta, active, enrichedEpisodes, simklConnected });
   const downloadEpisodes = useMemo(
     () =>
