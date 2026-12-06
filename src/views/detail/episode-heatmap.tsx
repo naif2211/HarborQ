@@ -83,6 +83,7 @@ function loadImdbRuntimes(imdbId: string): Promise<ReadonlyMap<string, number>> 
       imdbRuntimeCache.set(imdbId, cachedRuntimes);
       return cachedRuntimes;
     })
+    .catch(() => new Map<string, number>())
     .finally(() => imdbRuntimeRequests.delete(imdbId));
   imdbRuntimeRequests.set(imdbId, request);
   return request;

@@ -319,6 +319,10 @@ function DetailContent({
   >(null);
   const [seasonSynopsisSource, setSeasonSynopsisSource] = useState<string | undefined>();
   const [animeEpisodes, setAnimeEpisodes] = useState<KitsuEpisode[]>([]);
+  const [animeHeatmapRatingState, setAnimeHeatmapRatingState] = useState<{
+    scope: string;
+    ratings: Map<string, number>;
+  }>(() => ({ scope: "", ratings: new Map() }));
   const [animeUnavailable, setAnimeUnavailable] = useState<string | null>(null);
   const [animeRetry, setAnimeRetry] = useState<{ id: string; attempt: number }>({
     id: "",
@@ -336,6 +340,18 @@ function DetailContent({
     requiresOwner: boolean;
   }>({ id: null, requiresOwner: false });
   const seasonCanonicalId = seasonTrackerSelection.id;
+  const onAnimeHeatmapRatings = useCallback((resolved: ReadonlyMap<string, number>) => {
+    setAnimeHeatmapRatingState((previous) => {
+      let changed = false;
+      const next = previous.scope === meta.id ? new Map(previous.ratings) : new Map<string, number>();
+      for (const [coordinate, rating] of resolved) {
+        if (next.get(coordinate) === rating) continue;
+        next.set(coordinate, rating);
+        changed = true;
+      }
+      return changed || previous.scope !== meta.id ? { scope: meta.id, ratings: next } : previous;
+    });
+  }, [meta.id]);
   const onSeasonCanonicalEntry = useCallback((id: string | null, requiresOwner: boolean) => {
     setSeasonTrackerSelection((prev) =>
       prev.id === id && prev.requiresOwner === requiresOwner ? prev : { id, requiresOwner },
@@ -1892,6 +1908,43 @@ function DetailContent({
     animeEpisodes.find((episode) => episode.imdbId)?.imdbId ??
     (meta.id.startsWith("tt") ? meta.id : null);
   const episodeHeatmapRatings = useHarborEpisodeRatings(heatmapImdbId);
+  const embeddedAnimeHeatmapRatings = useMemo(() => {
+    const ratings = new Map<string, number>();
+    for (const episode of animeEpisodes) {
+      const season = episode.imdbSeason;
+      const number = episode.imdbEpisode;
+      const rating = episode.rating;
+      if (
+        !episode.ratingIsImdb ||
+        season == null ||
+        number == null ||
+        typeof rating !== "number" ||
+        !Number.isFinite(rating) ||
+        rating <= 0 ||
+        rating > 10
+      ) {
+        continue;
+      }
+      ratings.set(`${season}:${number}`, rating);
+    }
+    return ratings;
+  }, [animeEpisodes]);
+  // Anime parts can have separate IMDb entries. The episode view already
+  // resolves those ratings through Harbor, so retain its verified coordinates
+  // instead of asking a different source or guessing a season mapping.
+  const animeHeatmapRatings =
+    animeHeatmapRatingState.scope === meta.id ? animeHeatmapRatingState.ratings : new Map<string, number>();
+  const heatmapRatings = useMemo(
+    () =>
+      isAnime
+        ? new Map([
+            ...episodeHeatmapRatings,
+            ...embeddedAnimeHeatmapRatings,
+            ...animeHeatmapRatings,
+          ])
+        : episodeHeatmapRatings,
+    [isAnime, episodeHeatmapRatings, embeddedAnimeHeatmapRatings, animeHeatmapRatings],
+  );
   const heatmapWatchedEpisodes = useMemo(() => {
     const manual = manualEpisodeKeys(meta.id, [
       detail?.imdbId,
@@ -1902,8 +1955,8 @@ function DetailContent({
     return watched;
   }, [detail?.id, detail?.imdbId, meta.id, seriesWatchedVer]);
   const heatmapWatchedComplete =
-    episodeHeatmapRatings.size > 0 &&
-    [...episodeHeatmapRatings.keys()].every((coordinate) => heatmapWatchedEpisodes.has(coordinate));
+    heatmapRatings.size > 0 &&
+    [...heatmapRatings.keys()].every((coordinate) => heatmapWatchedEpisodes.has(coordinate));
   // A plugin's own episodes are the ones that actually stream, so a resolved record may describe
   // the title but must not take the list away from the player. It only supplies the list when the
   // provider offered none.
@@ -3332,6 +3385,7 @@ function DetailContent({
                 tmdbTvId={detail?.tmdbTvId}
                 tmdbSeasons={detail?.seasons}
                 seasonPosters={sourceText.seasonPosters ?? detail?.seasonPosters}
+                onHeatmapRatings={onAnimeHeatmapRatings}
               />
             </FadeInUp>
           )}
@@ -3748,7 +3802,7 @@ function DetailContent({
               minHeight: 180,
               node: (
                 <EpisodeHeatmap
-                  ratings={episodeHeatmapRatings}
+                  ratings={heatmapRatings}
                   imdbId={heatmapImdbId}
                   showTitle={title || meta.name}
                   episodeInfo={heatmapEpisodeInfo}
