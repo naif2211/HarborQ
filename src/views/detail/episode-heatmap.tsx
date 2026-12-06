@@ -38,12 +38,10 @@ function touchRuntimeCache<T>(cache: Map<string, T>, key: string, value: T): T {
 function cachedTmdbRuntimes(key: string): TmdbRuntimeCache {
   const existing = tmdbRuntimeCache.get(key);
   if (existing) return touchRuntimeCache(tmdbRuntimeCache, key, existing);
-  let cached: TmdbRuntimeCache | undefined;
-  if (!cached) {
-    cached = { runtimes: new Map(), loadedSeasons: new Set() };
-    touchRuntimeCache(tmdbRuntimeCache, key, cached);
-  }
-  return cached;
+  return touchRuntimeCache(tmdbRuntimeCache, key, {
+    runtimes: new Map(),
+    loadedSeasons: new Set(),
+  });
 }
 
 async function loadTmdbRuntimes(
