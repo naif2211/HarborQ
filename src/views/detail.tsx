@@ -1947,14 +1947,24 @@ function DetailContent({
     [isAnime, episodeHeatmapRatings, embeddedAnimeHeatmapRatings, animeHeatmapRatings],
   );
   const heatmapWatchedEpisodes = useMemo(() => {
-    const manual = manualEpisodeKeys(meta.id, [
-      detail?.imdbId,
-      detail?.id != null ? String(detail.id) : null,
-    ]);
-    const watched = new Set(manual.watched);
-    for (const key of manual.unwatched) watched.delete(key);
+    // Anime franchise rows may be marked under their own Harbor entry rather
+    // than the anchor title. Merge those local keys so the heatmap reflects
+    // the same watched state as the visible episode list.
+    const scopes = new Set([meta.id]);
+    if (isAnime) {
+      for (const episode of animeEpisodes) if (episode.sourceMetaId) scopes.add(episode.sourceMetaId);
+    }
+    const watched = new Set<string>();
+    for (const scope of scopes) {
+      const manual = manualEpisodeKeys(
+        scope,
+        scope === meta.id ? [detail?.imdbId, detail?.id != null ? String(detail.id) : null] : [],
+      );
+      for (const key of manual.watched) watched.add(key);
+      for (const key of manual.unwatched) watched.delete(key);
+    }
     return watched;
-  }, [detail?.id, detail?.imdbId, meta.id, seriesWatchedVer]);
+  }, [animeEpisodes, detail?.id, detail?.imdbId, isAnime, meta.id, seriesWatchedVer]);
   const heatmapWatchedComplete =
     heatmapRatings.size > 0 &&
     [...heatmapRatings.keys()].every((coordinate) => heatmapWatchedEpisodes.has(coordinate));
