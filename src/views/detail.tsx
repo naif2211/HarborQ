@@ -1953,6 +1953,10 @@ function DetailContent({
     const scopes = new Set([meta.id]);
     if (isAnime) {
       for (const episode of animeEpisodes) if (episode.sourceMetaId) scopes.add(episode.sourceMetaId);
+      // A marked row can belong to a franchise part that has not populated
+      // animeEpisodes yet. Include every known Harbor part so its manual
+      // watched key is reflected immediately in the heatmap.
+      for (const entry of franchise) scopes.add(entry.meta.id);
     }
     const watched = new Set<string>();
     for (const scope of scopes) {
@@ -1964,7 +1968,7 @@ function DetailContent({
       for (const key of manual.unwatched) watched.delete(key);
     }
     return watched;
-  }, [animeEpisodes, detail?.id, detail?.imdbId, isAnime, meta.id, seriesWatchedVer]);
+  }, [animeEpisodes, detail?.id, detail?.imdbId, franchise, isAnime, meta.id, seriesWatchedVer]);
   const heatmapWatchedComplete =
     heatmapRatings.size > 0 &&
     [...heatmapRatings.keys()].every((coordinate) => heatmapWatchedEpisodes.has(coordinate));
