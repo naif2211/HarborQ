@@ -249,6 +249,7 @@ import { searchAnime } from "@/lib/search";
 import { useTraktRelated } from "@/lib/providers/trakt-related";
 
 const NO_METAS: Meta[] = [];
+const EMPTY_RATINGS_MAP: ReadonlyMap<string, number> = new Map();
 
 function parseYear(v: string | number | undefined | null): number {
   if (v == null) return 0;
@@ -1933,7 +1934,7 @@ function DetailContent({
   // resolves those ratings through Harbor, so retain its verified coordinates
   // instead of asking a different source or guessing a season mapping.
   const animeHeatmapRatings =
-    animeHeatmapRatingState.scope === meta.id ? animeHeatmapRatingState.ratings : new Map<string, number>();
+    animeHeatmapRatingState.scope === meta.id ? animeHeatmapRatingState.ratings : EMPTY_RATINGS_MAP;
   const heatmapRatings = useMemo(
     () =>
       isAnime

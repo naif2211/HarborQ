@@ -309,6 +309,7 @@ export const AnimeEpisodes = memo(function AnimeEpisodes({
   const routing = useAnimeWatchedRouting(meta, franchise, trackId);
   const { openMeta } = useView();
   const pendingHeatmapScroll = useRef<{ season: number; episode: number } | null>(null);
+  const pendingHeatmapScrollTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [heatmapJumpVersion, setHeatmapJumpVersion] = useState(0);
   const [activeEntryId, setActiveEntryId] = useState(currentId);
   useEffect(() => {
@@ -1025,11 +1026,23 @@ export const AnimeEpisodes = memo(function AnimeEpisodes({
 
       const season = detail.season!;
       const episode = detail.episode!;
+      if (pendingHeatmapScrollTimeout.current != null)
+        clearTimeout(pendingHeatmapScrollTimeout.current);
       pendingHeatmapScroll.current = { season, episode };
+      // Do not let a target that cannot be resolved later surprise the user
+      // after they have navigated to a different anime part themselves.
+      pendingHeatmapScrollTimeout.current = setTimeout(() => {
+        pendingHeatmapScroll.current = null;
+        pendingHeatmapScrollTimeout.current = null;
+      }, 2500);
       setHeatmapJumpVersion((version) => version + 1);
     };
     window.addEventListener("harbor:heatmap-scroll-episode", onHeatmapScroll);
-    return () => window.removeEventListener("harbor:heatmap-scroll-episode", onHeatmapScroll);
+    return () => {
+      window.removeEventListener("harbor:heatmap-scroll-episode", onHeatmapScroll);
+      if (pendingHeatmapScrollTimeout.current != null)
+        clearTimeout(pendingHeatmapScrollTimeout.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -1046,16 +1059,27 @@ export const AnimeEpisodes = memo(function AnimeEpisodes({
         (ep.imdbEpisode ?? ep.number) === pending.episode,
     );
     const owners = new Set(candidates.map((ep) => ep.sourceMetaId ?? currentId));
-    if (owners.size !== 1) return;
-
-    const owner = [...owners][0];
     const activeOwner = activeIsAnchor ? currentId : activeEntryId;
-    if (owner !== activeOwner) {
-      pickEntry(owner);
+    if (owners.size > 1) {
+      // Several Harbor entries claim this coordinate; never guess a part.
+      pendingHeatmapScroll.current = null;
+      if (pendingHeatmapScrollTimeout.current != null) {
+        clearTimeout(pendingHeatmapScrollTimeout.current);
+        pendingHeatmapScrollTimeout.current = null;
+      }
       return;
     }
+    if (owners.size === 1) {
+      const owner = [...owners][0];
+      if (owner !== activeOwner) {
+        pickEntry(owner);
+        return;
+      }
+    }
 
-    // Now that the owning Harbor entry is active, use its actual picker key.
+    // When Harbor has no franchise row yet (for example a standalone entry),
+    // the visible season picker is still a safe fallback. Do not use it for an
+    // ambiguous owner, handled above.
     // Never infer a season from the episode number: alternate anime orders can
     // reuse those numbers and would otherwise jump to the wrong page.
     const tvdbSeason = tvdbPanel.panel?.items.find(
@@ -1099,6 +1123,10 @@ export const AnimeEpisodes = memo(function AnimeEpisodes({
     );
     if (!target) return;
     pendingHeatmapScroll.current = null;
+    if (pendingHeatmapScrollTimeout.current != null) {
+      clearTimeout(pendingHeatmapScrollTimeout.current);
+      pendingHeatmapScrollTimeout.current = null;
+    }
     target.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [displayEpisodes, heatmapJumpVersion, reveal, renderCount, settings.episodeLayout]);
   const franchiseStepKeys = useMemo(
